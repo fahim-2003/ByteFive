@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Admin Dashboard — Event & Parking Reservation</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .wide { max-width: 900px; }
+  .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .stat { background: #fff; border-radius: var(--radius); padding: 24px; box-shadow: 0 2px 10px rgba(11,60,93,0.06); text-align: center; }
+  .stat .num { font-size: 30px; font-weight: 700; color: var(--navy); }
+  .stat .label { font-size: 13px; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="navbar">
+  <span class="brand">Event & Parking — Admin</span>
+  <div><a href="manage-venues.html">Venues</a><a href="manage-categories.html">Categories</a><a href="manage-events.html">Events</a><a href="#" onclick="logout()">Logout</a></div>
+</div>
+
+<div class="container wide">
+  <div class="card">
+    <h1>Admin Dashboard</h1>
+    <p class="subtitle">System-wide statistics across all modules.</p>
+
+    <div class="stat-row">
+      <div class="stat"><div class="num" id="totalEvents">–</div><div class="label">Total Events</div></div>
+      <div class="stat"><div class="num" id="totalBookings">–</div><div class="label">Total Bookings</div></div>
+      <div class="stat"><div class="num" id="availableSeats">–</div><div class="label">Available Seats</div></div>
+      <div class="stat"><div class="num" id="occupiedParking">–</div><div class="label">Occupied Parking Slots</div></div>
+      <div class="stat"><div class="num" id="totalRevenue">–</div><div class="label">Total Revenue</div></div>
+      <div class="stat"><div class="num" id="totalCustomers">–</div><div class="label">Total Customers</div></div>
+    </div>
+
+    <div id="msg" class="msg"></div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireAuth();
+
+async function loadAdminDashboard() {
+  const d = await apiFetch("/dashboard/admin", { auth: true });
+  document.getElementById("totalEvents").textContent = d.totalEvents;
+  document.getElementById("totalBookings").textContent = d.totalBookings;
+  document.getElementById("availableSeats").textContent = d.availableSeats;
+  document.getElementById("occupiedParking").textContent = d.occupiedParkingSlots;
+  document.getElementById("totalRevenue").textContent = `$${d.totalRevenue.toFixed(2)}`;
+  document.getElementById("totalCustomers").textContent = d.totalCustomers;
+}
+
+loadAdminDashboard().catch(err => showMessage(document.getElementById("msg"), err.message, "error"));
+</script>
+</body>
+</html>

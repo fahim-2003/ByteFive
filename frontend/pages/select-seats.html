@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Select Seats & Parking — Event & Parking Reservation</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .wide { max-width: 900px; }
+  h2.section { font-size: 16px; color: var(--navy); margin: 28px 0 10px; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .dot.available { background: #1e824c; }
+  .dot.selected { background: var(--gold); }
+  .dot.booked { background: var(--error); }
+
+  .seat-grid, .slot-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+  .seat, .slot { width: 40px; height: 40px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+    font-size: 10px; color: #fff; cursor: pointer; border: none; }
+  .slot { width: 60px; }
+  .seat.Available, .slot.Available { background: #1e824c; }
+  .seat.Booked, .slot.Reserved { background: var(--error); cursor: not-allowed; opacity: .7; }
+  .seat.selected, .slot.selected { background: var(--gold); color: var(--navy); }
+
+  .summary-bar { position: sticky; bottom: 0; background: #fff; border-top: 1px solid #eef2f5;
+    margin-top: 24px; padding: 16px; display: flex; justify-content: space-between; align-items: center;
+    border-radius: 0 0 var(--radius) var(--radius); }
+  .summary-bar .total { font-size: 18px; font-weight: 700; color: var(--teal); }
+  .summary-bar button { padding: 12px 24px; background: var(--teal); color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; }
+  .summary-bar button:disabled { opacity: .5; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<div class="navbar">
+  <span class="brand">Event & Parking</span>
+  <div><a href="browse-events.html">Events</a><a href="#" onclick="logout()">Logout</a></div>
+</div>
+
+<div class="container wide">
+  <div class="card">
+    <h1 id="eventTitle">Select Your Seats</h1>
+    <p class="subtitle" id="eventMeta"></p>
+
+    <h2 class="section">Seats <span style="font-weight:400;color:var(--muted);">(select one or more)</span></h2>
+    <div class="legend">
+      <span><span class="dot available"></span> Available</span>
+      <span><span class="dot selected"></span> Selected</span>
+      <span><span class="dot booked"></span> Booked</span>
+    </div>
+    <div class="seat-grid" id="seatGrid"></div>
+
+    <h2 class="section">Parking <span style="font-weight:400;color:var(--muted);">(optional — select at most one)</span></h2>
+    <div class="slot-grid" id="slotGrid"></div>
+
+    <div id="msg" class="msg"></div>
+  </div>
+
+  <div class="summary-bar card" id="summaryBar">
+    <div>
+      <div id="selectionSummary" style="font-size:13px;color:var(--muted);">No seats selected</div>
+      <div class="total" id="totalAmount">$0.00</div>
+    </div>
+    <button id="continueBtn" disabled onclick="proceedToBooking()">Continue to Booking</button>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireAuth();
+const eventId = getQueryParam("eventId");
+let selectedSeats = new Set();
+let selectedParking = null;
+let seatData = [];
+let ticketPrice = 0;
+let parkingFee = 0;
+
+if (!eventId) {
+  window.location.href = "browse-events.html";
+}
+
+async function loadEventInfo() {
+  const e = await apiFetch(`/events/${eventId}`);
+  ticketPrice = e.ticketPrice;
+  parkingFee = e.parkingFee;
+  document.getElementById("eventTitle").textContent = e.name;
+  document.getElementById("eventMeta").textContent =
+    `${e.venueName} • ${new Date(e.eventDate).toLocaleDateString()} • ${e.startTime}–${e.endTime} • $${e.ticketPrice.toFixed(2)}/seat + $${e.parkingFee.toFixed(2)} parking`;
+}
+
+async function loadSeats() {
+  seatData = await apiFetch(`/events/${eventId}/seats`);
+  const grid = document.getElementById("seatGrid");
+  grid.innerHTML = seatData.map(s => `
+    <button class="seat ${s.status}" data-id="${s.seatId}" data-code="${s.seatCode}"
+      ${s.status === "Booked" ? "disabled" : ""} onclick="toggleSeat(${s.seatId}, '${s.seatCode}', this)">
+      ${s.seatCode}
+    </button>
+  `).join("");
+}
+
+async function loadParking() {
+  const slots = await apiFetch(`/events/${eventId}/parking-slots`);
+  const grid = document.getElementById("slotGrid");
+  grid.innerHTML = slots.map(s => `
+    <button class="slot ${s.status}" data-id="${s.parkingSlotId}"
+      ${s.status === "Reserved" ? "disabled" : ""} onclick="toggleParking(${s.parkingSlotId}, this)">
+      ${s.slotNumber}
+    </button>
+  `).join("");
+}
+
+function toggleSeat(seatId, code, el) {
+  if (selectedSeats.has(seatId)) {
+    selectedSeats.delete(seatId);
+    el.classList.remove("selected");
+  } else {
+    selectedSeats.add(seatId);
+    el.classList.add("selected");
+  }
+  updateSummary();
+}
+
+function toggleParking(slotId, el) {
+  // Only one parking slot allowed — clear any previous selection.
+  document.querySelectorAll(".slot.selected").forEach(s => s.classList.remove("selected"));
+  if (selectedParking === slotId) {
+    selectedParking = null;
+  } else {
+    selectedParking = slotId;
+    el.classList.add("selected");
+  }
+  updateSummary();
+}
+
+function updateSummary() {
+  const seatTotal = selectedSeats.size * ticketPrice;
+  const parkingTotal = selectedParking ? parkingFee : 0;
+  const total = seatTotal + parkingTotal;
+
+  document.getElementById("selectionSummary").textContent =
+    `${selectedSeats.size} seat(s) selected${selectedParking ? " + 1 parking slot" : ""}`;
+  document.getElementById("totalAmount").textContent = `$${total.toFixed(2)}`;
+  document.getElementById("continueBtn").disabled = selectedSeats.size === 0;
+}
+
+function proceedToBooking() {
+  if (selectedSeats.size === 0) return;
+  sessionStorage.setItem("bookingDraft", JSON.stringify({
+    eventId,
+    seatIds: [...selectedSeats],
+    parkingSlotId: selectedParking
+  }));
+  window.location.href = `checkout.html?eventId=${eventId}`;
+}
+
+(async () => {
+  try {
+    await loadEventInfo();
+    await loadSeats();
+    await loadParking();
+  } catch (err) {
+    showMessage(document.getElementById("msg"), err.message, "error");
+  }
+})();
+</script>
+</body>
+</html>

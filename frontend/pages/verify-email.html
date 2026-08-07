@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Verify Email — Event & Parking Reservation</title>
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="navbar"><span class="brand">Event & Parking</span></div>
+
+<div class="container">
+  <div class="card">
+    <h1>Email Verification</h1>
+    <p class="subtitle" id="subtitle">Verifying your email address…</p>
+    <div id="msg" class="msg"></div>
+    <div class="footer-link"><a href="login.html">Go to Login</a></div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+(async () => {
+  const msg = document.getElementById("msg");
+  const token = getQueryParam("token");
+  if (!token) {
+    showMessage(msg, "Missing verification token.", "error");
+    return;
+  }
+  try {
+    const result = await apiFetch(`/auth/verify-email?token=${encodeURIComponent(token)}`, { method: "GET" });
+    showMessage(msg, result.message, "success");
+  } catch (err) {
+    showMessage(msg, err.message, "error");
+  }
+})();
+</script>
+</body>
+</html>

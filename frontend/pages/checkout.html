@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Checkout — Event & Parking Reservation</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .wide { max-width: 600px; }
+  .countdown { text-align: center; padding: 14px; background: #fff7e6; border-radius: 8px; margin-bottom: 20px; }
+  .countdown .time { font-size: 28px; font-weight: 700; color: var(--gold); }
+  .countdown.danger { background: #fdecea; }
+  .countdown.danger .time { color: var(--error); }
+  .line { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eef2f5; font-size: 14px; }
+  .line.total { font-weight: 700; font-size: 16px; border-bottom: none; padding-top: 16px; }
+</style>
+</head>
+<body>
+<div class="navbar">
+  <span class="brand">Event & Parking</span>
+  <div><a href="my-bookings.html">My Bookings</a><a href="#" onclick="logout()">Logout</a></div>
+</div>
+
+<div class="container wide">
+  <div class="card">
+    <h1>Checkout</h1>
+    <p class="subtitle" id="stateSubtitle">Creating your booking…</p>
+
+    <div id="countdownBox" class="countdown" style="display:none;">
+      <div style="font-size:12px;color:var(--muted);">Seats held for</div>
+      <div class="time" id="countdownTime">--:--</div>
+    </div>
+
+    <div id="summaryBox" style="display:none;">
+      <div class="line"><span>Booking Number</span><span id="bookingNumber"></span></div>
+      <div class="line"><span>Event</span><span id="eventName"></span></div>
+      <div class="line"><span>Seats</span><span id="seatCodes"></span></div>
+      <div class="line"><span>Parking</span><span id="parkingSlot"></span></div>
+      <div class="line total"><span>Total Due</span><span id="totalAmount"></span></div>
+    </div>
+
+    <div id="msg" class="msg"></div>
+
+    <button class="primary" id="payBtn" style="display:none;" onclick="confirmAndPay()">Pay Now (Simulated)</button>
+    <button class="primary" id="cancelBtn" style="display:none;background:#fff;color:var(--error);border:1px solid var(--error);" onclick="confirmAndCancel()">Cancel Booking</button>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireAuth();
+let bookingId = null;
+let countdownInterval = null;
+
+async function createBooking() {
+  const resumeId = getQueryParam("bookingId");
+  if (resumeId) {
+    bookingId = parseInt(resumeId, 10);
+    await loadBooking();
+    startCountdown();
+    return;
+  }
+
+  const draft = JSON.parse(sessionStorage.getItem("bookingDraft") || "null");
+  if (!draft) {
+    showMessage(document.getElementById("msg"), "No booking selection found. Please select seats again.", "error");
+    return;
+  }
+
+  try {
+    const result = await apiFetch("/bookings", {
+      method: "POST",
+      auth: true,
+      body: { eventId: parseInt(draft.eventId, 10), seatIds: draft.seatIds, parkingSlotId: draft.parkingSlotId }
+    });
+    bookingId = result.bookingId;
+    sessionStorage.removeItem("bookingDraft");
+    await loadBooking();
+    startCountdown();
+  } catch (err) {
+    document.getElementById("stateSubtitle").textContent = "Booking failed.";
+    showMessage(document.getElementById("msg"), err.message, "error");
+  }
+}
+
+async function loadBooking() {
+  const b = await apiFetch(`/bookings/${bookingId}`, { auth: true });
+  document.getElementById("stateSubtitle").textContent =
+    b.status === "Confirmed" ? "Payment complete — booking confirmed." : "Complete payment before your hold expires.";
+  document.getElementById("summaryBox").style.display = "block";
+  document.getElementById("bookingNumber").textContent = b.bookingNumber;
+  document.getElementById("eventName").textContent = b.eventName;
+  document.getElementById("seatCodes").textContent = b.seatCodes.join(", ");
+  document.getElementById("parkingSlot").textContent = b.parkingSlotNumber || "None";
+  document.getElementById("totalAmount").textContent = `$${b.totalAmount.toFixed(2)}`;
+
+  if (b.status === "Pending") {
+    document.getElementById("payBtn").style.display = "block";
+    document.getElementById("cancelBtn").style.display = "block";
+    document.getElementById("countdownBox").style.display = "block";
+  } else {
+    document.getElementById("payBtn").style.display = "none";
+    document.getElementById("cancelBtn").style.display = "none";
+    document.getElementById("countdownBox").style.display = "none";
+    if (countdownInterval) clearInterval(countdownInterval);
+  }
+}
+
+function startCountdown() {
+  countdownInterval = setInterval(async () => {
+    try {
+      const hold = await apiFetch(`/bookings/${bookingId}/hold-status`, { auth: true });
+      if (hold.status !== "Pending" || hold.secondsRemaining <= 0) {
+        clearInterval(countdownInterval);
+        showMessage(document.getElementById("msg"), "Your hold has expired. Seats were released — please select again.", "error");
+        document.getElementById("payBtn").style.display = "none";
+        document.getElementById("cancelBtn").style.display = "none";
+        return;
+      }
+      const mins = Math.floor(hold.secondsRemaining / 60);
+      const secs = hold.secondsRemaining % 60;
+      const box = document.getElementById("countdownBox");
+      document.getElementById("countdownTime").textContent = `${mins}:${secs.toString().padStart(2,"0")}`;
+      box.classList.toggle("danger", hold.secondsRemaining < 120);
+    } catch (err) {
+      clearInterval(countdownInterval);
+    }
+  }, 1000);
+}
+
+async function confirmAndPay() {
+  if (!confirm("Confirm payment for this booking? (This is a simulated payment.)")) return;
+  const msg = document.getElementById("msg");
+  try {
+    await apiFetch(`/bookings/${bookingId}/payment`, { method: "POST", auth: true });
+    if (countdownInterval) clearInterval(countdownInterval);
+    showMessage(msg, "Payment successful! Your booking is confirmed.", "success");
+    await loadBooking();
+  } catch (err) {
+    showMessage(msg, err.message, "error");
+  }
+}
+
+async function confirmAndCancel() {
+  if (!confirm("Cancel this booking? Your seats and parking slot will be released.")) return;
+  const msg = document.getElementById("msg");
+  try {
+    await apiFetch(`/bookings/${bookingId}`, { method: "DELETE", auth: true });
+    if (countdownInterval) clearInterval(countdownInterval);
+    showMessage(msg, "Booking cancelled.", "success");
+    document.getElementById("payBtn").style.display = "none";
+    document.getElementById("cancelBtn").style.display = "none";
+    document.getElementById("countdownBox").style.display = "none";
+  } catch (err) {
+    showMessage(msg, err.message, "error");
+  }
+}
+
+createBooking();
+</script>
+</body>
+</html>

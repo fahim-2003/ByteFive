@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Dashboard — Event & Parking Reservation</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .wide { max-width: 900px; }
+  .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }
+  .stat { background: #fff; border-radius: var(--radius); padding: 18px; box-shadow: 0 2px 10px rgba(11,60,93,0.06); text-align: center; }
+  .stat .num { font-size: 26px; font-weight: 700; color: var(--teal); }
+  .stat .label { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  h2.section { font-size: 15px; color: var(--navy); margin: 24px 0 10px; }
+  .item { background: #f4f7f9; border-radius: 8px; padding: 12px 14px; margin-bottom: 8px; font-size: 13px; display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+<div class="navbar">
+  <span class="brand">Event & Parking</span>
+  <div><a href="browse-events.html">Events</a><a href="my-bookings.html">Bookings</a><a href="notifications.html">Notifications</a><a href="#" onclick="logout()">Logout</a></div>
+</div>
+
+<div class="container wide">
+  <div class="card">
+    <h1>My Dashboard</h1>
+    <p class="subtitle">A quick view of what's coming up.</p>
+
+    <div class="stat-row">
+      <div class="stat"><div class="num" id="statUpcoming">–</div><div class="label">Upcoming Bookings</div></div>
+      <div class="stat"><div class="num" id="statParking">–</div><div class="label">Reserved Parking</div></div>
+      <div class="stat"><div class="num" id="statPayments">–</div><div class="label">Recent Payments</div></div>
+      <div class="stat"><div class="num" id="statUnread">–</div><div class="label">Unread Notifications</div></div>
+    </div>
+
+    <h2 class="section">Upcoming Bookings</h2>
+    <div id="upcomingList"></div>
+
+    <h2 class="section">Reserved Parking</h2>
+    <div id="parkingList"></div>
+
+    <h2 class="section">Recent Payments</h2>
+    <div id="paymentsList"></div>
+
+    <div id="msg" class="msg"></div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireAuth();
+const customerId = localStorage.getItem("customerId");
+
+async function loadDashboard() {
+  const d = await apiFetch(`/dashboard/customer/${customerId}`, { auth: true });
+
+  document.getElementById("statUpcoming").textContent = d.upcomingBookings.length;
+  document.getElementById("statParking").textContent = d.reservedParking.length;
+  document.getElementById("statPayments").textContent = d.recentPayments.length;
+  document.getElementById("statUnread").textContent = d.unreadNotificationCount;
+
+  document.getElementById("upcomingList").innerHTML = d.upcomingBookings.length
+    ? d.upcomingBookings.map(b => `<div class="item"><span>${b.eventName} — ${new Date(b.eventDate).toLocaleDateString()}</span><span>${b.status}</span></div>`).join("")
+    : `<p class="subtitle">No upcoming bookings.</p>`;
+
+  document.getElementById("parkingList").innerHTML = d.reservedParking.length
+    ? d.reservedParking.map(b => `<div class="item"><span>${b.eventName} — Slot ${b.parkingSlotNumber}</span><span>${new Date(b.eventDate).toLocaleDateString()}</span></div>`).join("")
+    : `<p class="subtitle">No parking reservations.</p>`;
+
+  document.getElementById("paymentsList").innerHTML = d.recentPayments.length
+    ? d.recentPayments.map(p => `<div class="item"><span>${p.bookingNumber}</span><span>$${p.amount.toFixed(2)} — ${new Date(p.paidAt).toLocaleDateString()}</span></div>`).join("")
+    : `<p class="subtitle">No payments yet.</p>`;
+}
+
+loadDashboard().catch(err => showMessage(document.getElementById("msg"), err.message, "error"));
+</script>
+</body>
+</html>

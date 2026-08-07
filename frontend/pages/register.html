@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Register — Event & Parking Reservation</title>
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="navbar">
+  <span class="brand">Event & Parking</span>
+  <div><a href="login.html">Login</a></div>
+</div>
+
+<div class="container">
+  <div class="card">
+    <h1>Create your account</h1>
+    <p class="subtitle">Book event seats and parking in a few clicks.</p>
+
+    <form id="registerForm">
+      <label>Full Name</label>
+      <input type="text" id="fullName" required>
+
+      <label>Email</label>
+      <input type="email" id="email" required>
+
+      <label>Phone Number</label>
+      <input type="tel" id="phoneNumber">
+
+      <label>Password</label>
+      <input type="password" id="password" required minlength="6">
+
+      <button type="submit" class="primary" id="submitBtn">Register</button>
+    </form>
+
+    <div id="msg" class="msg"></div>
+    <div class="footer-link">Already have an account? <a href="login.html">Log in</a></div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+document.getElementById("registerForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById("msg");
+  const btn = document.getElementById("submitBtn");
+  btn.disabled = true;
+
+  try {
+    const dto = {
+      fullName: document.getElementById("fullName").value.trim(),
+      email: document.getElementById("email").value.trim(),
+      phoneNumber: document.getElementById("phoneNumber").value.trim(),
+      password: document.getElementById("password").value
+    };
+    const result = await apiFetch("/customers/register", { method: "POST", body: dto });
+    showMessage(msg, result.message || "Registered! Please check your email to verify your account.", "success");
+    document.getElementById("registerForm").reset();
+  } catch (err) {
+    showMessage(msg, err.message, "error");
+  } finally {
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Manage Venues — Admin</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .wide { max-width: 800px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 14px; }
+  th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eef2f5; }
+  th { color: var(--muted); font-size: 12px; text-transform: uppercase; }
+  .row-actions button { margin-right: 6px; padding: 5px 10px; font-size: 12px; border-radius: 4px; border: 1px solid #d7dee4; background: #fff; cursor: pointer; }
+  .row-actions button.danger { color: var(--error); border-color: var(--error); }
+  .inline-form { display: grid; grid-template-columns: 2fr 3fr 1fr auto; gap: 10px; align-items: end; margin-top: 10px; }
+  .inline-form label { margin: 0 0 4px; }
+</style>
+</head>
+<body>
+<div class="navbar">
+  <span class="brand">Event & Parking — Admin</span>
+  <div><a href="manage-categories.html">Categories</a><a href="manage-events.html">Events</a><a href="#" onclick="logout()">Logout</a></div>
+</div>
+
+<div class="container wide">
+  <div class="card">
+    <h1>Manage Venues</h1>
+    <p class="subtitle">Add, edit or delete venues used across events.</p>
+
+    <form id="venueForm" class="inline-form">
+      <div><label>Name</label><input type="text" id="name" required></div>
+      <div><label>Address</label><input type="text" id="address" required></div>
+      <div><label>Capacity</label><input type="number" id="capacity" min="1" required></div>
+      <button type="submit" class="primary" id="submitBtn" style="margin-top:0;">Add</button>
+    </form>
+    <input type="hidden" id="editingId">
+
+    <div id="msg" class="msg"></div>
+
+    <table>
+      <thead><tr><th>Name</th><th>Address</th><th>Capacity</th><th></th></tr></thead>
+      <tbody id="venueRows"></tbody>
+    </table>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireAuth();
+
+async function loadVenues() {
+  const venues = await apiFetch("/venues");
+  const rows = document.getElementById("venueRows");
+  rows.innerHTML = venues.map(v => `
+    <tr>
+      <td>${v.name}</td>
+      <td>${v.address}</td>
+      <td>${v.capacity}</td>
+      <td class="row-actions">
+        <button onclick='editVenue(${JSON.stringify(v)})'>Edit</button>
+        <button class="danger" onclick="deleteVenue(${v.venueId})">Delete</button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+function editVenue(v) {
+  document.getElementById("editingId").value = v.venueId;
+  document.getElementById("name").value = v.name;
+  document.getElementById("address").value = v.address;
+  document.getElementById("capacity").value = v.capacity;
+  document.getElementById("submitBtn").textContent = "Update";
+}
+
+async function deleteVenue(id) {
+  if (!confirm("Delete this venue?")) return;
+  const msg = document.getElementById("msg");
+  try {
+    await apiFetch(`/venues/${id}`, { method: "DELETE", auth: true });
+    showMessage(msg, "Venue deleted.", "success");
+    loadVenues();
+  } catch (err) {
+    showMessage(msg, err.message, "error");
+  }
+}
+
+document.getElementById("venueForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById("msg");
+  const id = document.getElementById("editingId").value;
+  const dto = {
+    name: document.getElementById("name").value.trim(),
+    address: document.getElementById("address").value.trim(),
+    capacity: parseInt(document.getElementById("capacity").value, 10)
+  };
+  try {
+    if (id) {
+      await apiFetch(`/venues/${id}`, { method: "PUT", auth: true, body: dto });
+      showMessage(msg, "Venue updated.", "success");
+    } else {
+      await apiFetch("/venues", { method: "POST", auth: true, body: dto });
+      showMessage(msg, "Venue added.", "success");
+    }
+    e.target.reset();
+    document.getElementById("editingId").value = "";
+    document.getElementById("submitBtn").textContent = "Add";
+    loadVenues();
+  } catch (err) {
+    showMessage(msg, err.message, "error");
+  }
+});
+
+loadVenues().catch(err => showMessage(document.getElementById("msg"), err.message, "error"));
+</script>
+</body>
+</html>

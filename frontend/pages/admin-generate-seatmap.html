@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Generate Seat Map — Admin</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .wide { max-width: 800px; }
+  select { width: 100%; padding: 10px 12px; border: 1px solid #d7dee4; border-radius: 6px; font-size: 14px; }
+  .row-config { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr auto; gap: 10px; align-items: end; margin-top: 10px; }
+  .row-config label { margin: 0 0 4px; font-size: 12px; }
+  .remove-row { padding: 10px; background: #fdecea; color: var(--error); border: none; border-radius: 6px; cursor: pointer; }
+  .add-row { margin-top: 12px; background: none; border: 1px dashed var(--teal); color: var(--teal); padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+  .seat-preview { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 20px; }
+  .seat { width: 34px; height: 34px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 10px; color: #fff; }
+  .seat.Available { background: #1e824c; }
+  .seat.Held { background: var(--gold); }
+  .seat.Booked { background: var(--error); }
+</style>
+</head>
+<body>
+<div class="navbar">
+  <span class="brand">Event & Parking — Admin</span>
+  <div><a href="manage-events.html">Events</a><a href="#" onclick="logout()">Logout</a></div>
+</div>
+
+<div class="container wide">
+  <div class="card">
+    <h1>Generate Seat Map</h1>
+    <p class="subtitle">Total seats generated must exactly match the event's Capacity.</p>
+
+    <label>Event</label>
+    <select id="eventId"></select>
+
+    <div id="rowsContainer"></div>
+    <button type="button" class="add-row" onclick="addRow()">+ Add Row</button>
+
+    <div style="margin-top:10px; font-size:13px; color:var(--muted);">
+      Total configured: <strong id="totalCount">0</strong> seats — Event capacity: <strong id="capLabel">–</strong>
+    </div>
+
+    <button class="primary" id="generateBtn" onclick="generateMap()">Generate Seat Map</button>
+    <div id="msg" class="msg"></div>
+
+    <div class="seat-preview" id="preview"></div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireAuth();
+let rowCount = 0;
+let eventsCache = [];
+
+function addRow(label = "", count = 10, type = "Standard") {
+  rowCount++;
+  const id = `row_${rowCount}`;
+  const container = document.getElementById("rowsContainer");
+  const div = document.createElement("div");
+  div.className = "row-config";
+  div.id = id;
+  div.innerHTML = `
+    <div><label>Row Label</label><input type="text" class="rowLabel" value="${label}" maxlength="3"></div>
+    <div><label>Seat Count</label><input type="number" class="seatCount" value="${count}" min="1" oninput="updateTotal()"></div>
+    <div><label>Seat Type</label><input type="text" class="seatType" value="${type}"></div>
+    <div><label>Price Override</label><input type="number" class="priceOverride" step="0.01" placeholder="optional"></div>
+    <button type="button" class="remove-row" onclick="document.getElementById('${id}').remove(); updateTotal();">✕</button>
+  `;
+  container.appendChild(div);
+  updateTotal();
+}
+
+function updateTotal() {
+  const counts = [...document.querySelectorAll(".seatCount")].map(i => parseInt(i.value || 0, 10));
+  document.getElementById("totalCount").textContent = counts.reduce((a, b) => a + b, 0);
+}
+
+async function loadEvents() {
+  eventsCache = await apiFetch("/events");
+  document.getElementById("eventId").innerHTML = eventsCache.map(e =>
+    `<option value="${e.eventId}" data-cap="${e.capacity}">${e.name} (cap ${e.capacity})</option>`).join("");
+  updateCapLabel();
+}
+
+function updateCapLabel() {
+  const opt = document.getElementById("eventId").selectedOptions[0];
+  document.getElementById("capLabel").textContent = opt ? opt.dataset.cap : "–";
+}
+document.getElementById("eventId").addEventListener("change", () => { updateCapLabel(); loadPreview(); });
+
+async function loadPreview() {
+  const eventId = document.getElementById("eventId").value;
+  if (!eventId) return;
+  const seats = await apiFetch(`/events/${eventId}/seats`);
+  const preview = document.getElementById("preview");
+  preview.innerHTML = seats.map(s => `<div class="seat ${s.status}" title="${s.seatCode} — ${s.status}">${s.seatCode}</div>`).join("");
+}
+
+async function generateMap() {
+  const msg = document.getElementById("msg");
+  const eventId = document.getElementById("eventId").value;
+  const rows = [...document.querySelectorAll(".row-config")].map(div => ({
+    rowLabel: div.querySelector(".rowLabel").value.trim(),
+    seatCount: parseInt(div.querySelector(".seatCount").value, 10),
+    seatType: div.querySelector(".seatType").value.trim() || "Standard",
+    priceOverride: div.querySelector(".priceOverride").value ? parseFloat(div.querySelector(".priceOverride").value) : null
+  }));
+
+  try {
+    await apiFetch(`/events/${eventId}/seats`, { method: "POST", auth: true, body: { rows } });
+    showMessage(msg, "Seat map generated successfully.", "success");
+    loadPreview();
+  } catch (err) {
+    showMessage(msg, err.message, "error");
+  }
+}
+
+(async () => {
+  await loadEvents();
+  addRow("A", 10);
+  addRow("B", 10);
+  loadPreview();
+})();
+</script>
+</body>
+</html>

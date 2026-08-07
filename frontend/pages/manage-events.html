@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Manage Events — Admin</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .wide { max-width: 900px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 13px; }
+  th, td { text-align: left; padding: 9px; border-bottom: 1px solid #eef2f5; }
+  th { color: var(--muted); font-size: 11px; text-transform: uppercase; }
+  .row-actions button { margin-right: 6px; padding: 5px 10px; font-size: 12px; border-radius: 4px; border: 1px solid #d7dee4; background: #fff; cursor: pointer; }
+  .row-actions button.danger { color: var(--error); border-color: var(--error); }
+  .grid-form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 10px; }
+  .grid-form label { margin: 10px 0 4px; }
+  select { width: 100%; padding: 10px 12px; border: 1px solid #d7dee4; border-radius: 6px; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="navbar">
+  <span class="brand">Event & Parking — Admin</span>
+  <div><a href="admin-dashboard.html">Dashboard</a><a href="manage-venues.html">Venues</a><a href="manage-categories.html">Categories</a><a href="#" onclick="logout()">Logout</a></div>
+</div>
+
+<div class="container wide">
+  <div class="card">
+    <h1>Manage Events</h1>
+    <p class="subtitle">Create events. Venue overlap and capacity rules are validated server-side.</p>
+
+    <form id="eventForm" class="grid-form">
+      <div><label>Event Name</label><input type="text" id="name" required></div>
+      <div><label>Venue</label><select id="venueId" required></select></div>
+      <div><label>Category</label><select id="categoryId" required></select></div>
+      <div><label>Date</label><input type="date" id="eventDate" required></div>
+      <div><label>Start Time</label><input type="time" id="startTime" required></div>
+      <div><label>End Time</label><input type="time" id="endTime" required></div>
+      <div><label>Ticket Price</label><input type="number" id="ticketPrice" min="0" step="0.01" required></div>
+      <div><label>Parking Fee</label><input type="number" id="parkingFee" min="0" step="0.01" value="0"></div>
+      <div><label>Capacity</label><input type="number" id="capacity" min="1" required></div>
+    </form>
+    <button type="submit" form="eventForm" class="primary" id="submitBtn">Add Event</button>
+    <input type="hidden" id="editingId">
+
+    <div id="msg" class="msg"></div>
+
+    <table>
+      <thead><tr><th>Name</th><th>Venue</th><th>Category</th><th>Date</th><th>Time</th><th>Price</th><th>Booked/Cap</th><th></th></tr></thead>
+      <tbody id="eventRows"></tbody>
+    </table>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireAuth();
+
+async function loadDropdowns() {
+  const [venues, cats] = await Promise.all([apiFetch("/venues"), apiFetch("/categories")]);
+  document.getElementById("venueId").innerHTML = venues.map(v => `<option value="${v.venueId}">${v.name} (cap ${v.capacity})</option>`).join("");
+  document.getElementById("categoryId").innerHTML = cats.map(c => `<option value="${c.categoryId}">${c.name}</option>`).join("");
+}
+
+async function loadEvents() {
+  const events = await apiFetch("/events");
+  const rows = document.getElementById("eventRows");
+  rows.innerHTML = events.map(e => `
+    <tr>
+      <td>${e.name}</td>
+      <td>${e.venueName}</td>
+      <td>${e.categoryName}</td>
+      <td>${new Date(e.eventDate).toLocaleDateString()}</td>
+      <td>${e.startTime}–${e.endTime}</td>
+      <td>${e.ticketPrice}</td>
+      <td>${e.seatsBooked}/${e.capacity}</td>
+      <td class="row-actions">
+        <button onclick='editEvent(${JSON.stringify(e)})'>Edit</button>
+        <button class="danger" onclick="deleteEvent(${e.eventId})">Delete</button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+function editEvent(e) {
+  document.getElementById("editingId").value = e.eventId;
+  document.getElementById("name").value = e.name;
+  document.getElementById("venueId").value = e.venueId;
+  document.getElementById("categoryId").value = e.categoryId;
+  document.getElementById("eventDate").value = new Date(e.eventDate).toISOString().slice(0,10);
+  document.getElementById("startTime").value = e.startTime;
+  document.getElementById("endTime").value = e.endTime;
+  document.getElementById("ticketPrice").value = e.ticketPrice;
+  document.getElementById("parkingFee").value = e.parkingFee;
+  document.getElementById("capacity").value = e.capacity;
+  document.getElementById("submitBtn").textContent = "Update Event";
+}
+
+async function deleteEvent(id) {
+  if (!confirm("Delete this event?")) return;
+  const msg = document.getElementById("msg");
+  try {
+    await apiFetch(`/events/${id}`, { method: "DELETE", auth: true });
+    showMessage(msg, "Event deleted.", "success");
+    loadEvents();
+  } catch (err) {
+    showMessage(msg, err.message, "error");
+  }
+}
+
+document.getElementById("eventForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById("msg");
+  const id = document.getElementById("editingId").value;
+  const dto = {
+    name: document.getElementById("name").value.trim(),
+    venueId: parseInt(document.getElementById("venueId").value, 10),
+    categoryId: parseInt(document.getElementById("categoryId").value, 10),
+    eventDate: document.getElementById("eventDate").value,
+    startTime: document.getElementById("startTime").value,
+    endTime: document.getElementById("endTime").value,
+    ticketPrice: parseFloat(document.getElementById("ticketPrice").value),
+    parkingFee: parseFloat(document.getElementById("parkingFee").value || 0),
+    capacity: parseInt(document.getElementById("capacity").value, 10)
+  };
+  try {
+    if (id) {
+      await apiFetch(`/events/${id}`, { method: "PUT", auth: true, body: dto });
+      showMessage(msg, "Event updated.", "success");
+    } else {
+      await apiFetch("/events", { method: "POST", auth: true, body: dto });
+      showMessage(msg, "Event added.", "success");
+    }
+    e.target.reset();
+    document.getElementById("editingId").value = "";
+    document.getElementById("submitBtn").textContent = "Add Event";
+    loadEvents();
+  } catch (err) {
+    showMessage(msg, err.message, "error");
+  }
+});
+
+(async () => {
+  try {
+    await loadDropdowns();
+    await loadEvents();
+  } catch (err) {
+    showMessage(document.getElementById("msg"), err.message, "error");
+  }
+})();
+</script>
+</body>
+</html>

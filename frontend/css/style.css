@@ -1,0 +1,88 @@
+:root {
+  --navy: #0b3c5d;
+  --teal: #1c7293;
+  --gold: #d9a441;
+  --bg: #f4f7f9;
+  --card: #ffffff;
+  --text: #16232e;
+  --muted: #5f7387;
+  --error: #c0392b;
+  --success: #1e824c;
+  --radius: 10px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.navbar {
+  background: var(--navy);
+  color: #fff;
+  padding: 14px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.navbar a { color: #fff; text-decoration: none; margin-left: 16px; font-size: 14px; }
+.navbar .brand { font-weight: 700; letter-spacing: .5px; }
+
+.container {
+  max-width: 480px;
+  margin: 60px auto;
+  padding: 0 16px;
+}
+
+.card {
+  background: var(--card);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 18px rgba(11,60,93,0.08);
+  padding: 32px;
+}
+
+.card h1 { font-size: 22px; margin: 0 0 6px; color: var(--navy); }
+.card p.subtitle { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
+
+label { display: block; font-size: 13px; margin: 14px 0 6px; color: var(--text); font-weight: 600; }
+
+input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #d7dee4;
+  border-radius: 6px;
+  font-size: 14px;
+}
+input:focus { outline: none; border-color: var(--teal); }
+
+button.primary {
+  width: 100%;
+  margin-top: 22px;
+  padding: 12px;
+  background: var(--teal);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.primary:hover { background: var(--navy); }
+button.primary:disabled { opacity: .6; cursor: not-allowed; }
+
+.msg { margin-top: 16px; padding: 10px 12px; border-radius: 6px; font-size: 13px; display: none; }
+.msg.error { background: #fdecea; color: var(--error); display: block; }
+.msg.success { background: #eafaf1; color: var(--success); display: block; }
+
+.footer-link { margin-top: 18px; text-align: center; font-size: 13px; }
+.footer-link a { color: var(--teal); text-decoration: none; font-weight: 600; }
+
+.profile-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eef2f5; font-size: 14px; }
+.profile-row .label { color: var(--muted); }
+.badge { padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+.badge.active { background: #eafaf1; color: var(--success); }
+.badge.deactivated { background: #fdecea; color: var(--error); }

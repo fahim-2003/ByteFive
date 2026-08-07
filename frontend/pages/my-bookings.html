@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>My Bookings — Event & Parking Reservation</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .wide { max-width: 800px; }
+  .booking-card { background: #fff; border-radius: var(--radius); padding: 18px; margin-bottom: 14px; box-shadow: 0 2px 10px rgba(11,60,93,0.06); }
+  .booking-card .top { display: flex; justify-content: space-between; align-items: center; }
+  .booking-card h3 { margin: 0; color: var(--navy); font-size: 16px; }
+  .booking-card .meta { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .status-badge { padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+  .status-badge.Pending { background: #fff7e6; color: var(--gold); }
+  .status-badge.Confirmed { background: #eafaf1; color: var(--success); }
+  .status-badge.Cancelled, .status-badge.Expired { background: #fdecea; color: var(--error); }
+  .actions { margin-top: 12px; }
+  .actions button { padding: 7px 14px; font-size: 12px; border-radius: 5px; border: 1px solid #d7dee4; background: #fff; cursor: pointer; margin-right: 8px; }
+  .actions button.danger { color: var(--error); border-color: var(--error); }
+</style>
+</head>
+<body>
+<div class="navbar">
+  <span class="brand">Event & Parking</span>
+  <div><a href="dashboard.html">Dashboard</a><a href="browse-events.html">Events</a><a href="profile.html">Profile</a><a href="notifications.html">Notifications</a><a href="#" onclick="logout()">Logout</a></div>
+</div>
+
+<div class="container wide">
+  <div class="card">
+    <h1>My Bookings</h1>
+    <p class="subtitle">Your booking history across all events.</p>
+    <div id="bookingList"></div>
+    <div id="msg" class="msg"></div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireAuth();
+const customerId = localStorage.getItem("customerId");
+
+async function loadBookings() {
+  const bookings = await apiFetch(`/bookings/customer/${customerId}`, { auth: true });
+  const list = document.getElementById("bookingList");
+
+  if (bookings.length === 0) {
+    list.innerHTML = `<p class="subtitle">No bookings yet. <a href="browse-events.html">Browse events</a> to get started.</p>`;
+    return;
+  }
+
+  list.innerHTML = bookings.map(b => `
+    <div class="booking-card">
+      <div class="top">
+        <h3>${b.eventName}</h3>
+        <span class="status-badge ${b.status}">${b.status}</span>
+      </div>
+      <div class="meta">Booking #${b.bookingNumber} • Seats: ${b.seatCodes.join(", ") || "–"} • Parking: ${b.parkingSlotNumber || "None"}</div>
+      <div class="meta">Total: $${b.totalAmount.toFixed(2)} • Booked on ${new Date(b.createdAt).toLocaleDateString()}</div>
+      <div class="actions">
+        ${b.status === "Pending" ? `<button onclick="location.href='checkout.html?bookingId=${b.bookingId}'">Complete Payment</button>` : ""}
+        ${(b.status === "Pending" || b.status === "Confirmed") ? `<button class="danger" onclick="cancelBooking(${b.bookingId})">Cancel</button>` : ""}
+      </div>
+    </div>
+  `).join("");
+}
+
+async function cancelBooking(id) {
+  if (!confirm("Cancel this booking? Seats and parking will be released.")) return;
+  const msg = document.getElementById("msg");
+  try {
+    await apiFetch(`/bookings/${id}`, { method: "DELETE", auth: true });
+    showMessage(msg, "Booking cancelled.", "success");
+    loadBookings();
+  } catch (err) {
+    showMessage(msg, err.message, "error");
+  }
+}
+
+loadBookings().catch(err => showMessage(document.getElementById("msg"), err.message, "error"));
+</script>
+</body>
+</html>

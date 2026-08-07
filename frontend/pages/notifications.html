@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Notifications — Event & Parking Reservation</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .wide { max-width: 700px; }
+  .notif { padding: 14px; border-radius: 8px; margin-bottom: 10px; background: #f4f7f9; border-left: 4px solid var(--teal); cursor: pointer; }
+  .notif.unread { background: #eaf4f8; border-left-color: var(--gold); }
+  .notif h4 { margin: 0 0 4px; font-size: 14px; color: var(--navy); }
+  .notif p { margin: 0; font-size: 13px; color: var(--muted); }
+  .notif .time { font-size: 11px; color: #9aabb8; margin-top: 6px; }
+  .type-tag { display: inline-block; font-size: 10px; text-transform: uppercase; padding: 2px 8px; border-radius: 10px; background: #fff; margin-bottom: 6px; color: var(--teal); }
+</style>
+</head>
+<body>
+<div class="navbar">
+  <span class="brand">Event & Parking</span>
+  <div><a href="my-bookings.html">My Bookings</a><a href="#" onclick="logout()">Logout</a></div>
+</div>
+
+<div class="container wide">
+  <div class="card">
+    <h1>Notifications</h1>
+    <p class="subtitle">Confirmations, cancellations and updates about your bookings.</p>
+    <div id="notifList"></div>
+    <div id="msg" class="msg"></div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireAuth();
+const customerId = localStorage.getItem("customerId");
+
+async function loadNotifications() {
+  const notifications = await apiFetch(`/notifications/customer/${customerId}`, { auth: true });
+  const list = document.getElementById("notifList");
+
+  if (notifications.length === 0) {
+    list.innerHTML = `<p class="subtitle">No notifications yet.</p>`;
+    return;
+  }
+
+  list.innerHTML = notifications.map(n => `
+    <div class="notif ${n.isRead ? "" : "unread"}" onclick="markRead(${n.notificationId}, this)">
+      <span class="type-tag">${n.type}</span>
+      <h4>${n.title}</h4>
+      <p>${n.message}</p>
+      <div class="time">${new Date(n.createdAt).toLocaleString()}</div>
+    </div>
+  `).join("");
+}
+
+async function markRead(id, el) {
+  if (!el.classList.contains("unread")) return;
+  try {
+    await apiFetch(`/notifications/${id}/read`, { method: "PUT", auth: true });
+    el.classList.remove("unread");
+  } catch (err) {
+    showMessage(document.getElementById("msg"), err.message, "error");
+  }
+}
+
+loadNotifications().catch(err => showMessage(document.getElementById("msg"), err.message, "error"));
+</script>
+</body>
+</html>
